@@ -297,6 +297,7 @@ def drive_login(qapp, ant, code):
     return got
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake ant is a #! script; Windows can't run it directly")
 def test_sign_in_flow_with_ant(qapp, fake_ant, monkeypatch):
     assert auth.find_ant() == fake_ant
     assert not auth.has_profile_login()

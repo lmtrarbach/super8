@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Windows and the Microsoft Store
+- Windows build (PyInstaller) with the Claude sign-in helper bundled; MSIX package for the Microsoft
+  Store (Luthiano.Super8), Store listing, screenshots, logos and a privacy policy (PRIVACY.md)
+- CI runs the tests and the startup check on Windows; release builds make the .msix and a portable zip
+- Title fonts fall back to a real serif / monospace font where "Serif" / "Monospace" don't exist
+
 ### New logo
 - The new Super8 logo is the app, window and Snap Store icon
 

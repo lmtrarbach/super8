@@ -10,6 +10,9 @@ From the Snap Store:
 sudo snap install super8-editor
 ```
 
+On Windows: from the Microsoft Store (search for **Super8**), or the portable zip from
+[GitHub releases](https://github.com/lmtrarbach/super8/releases).
+
 From source:
 
 ```bash
@@ -97,7 +100,11 @@ with copy buttons.
 - `super8/ai/`: Claude assistant: sign-in (`auth.py`), editor tools (`tools.py`), streamed tool loop (`assistant.py`)
 - `super8/ui/`: main window, timeline, monitor/bin/inspector/effects/graphics/AI panels, about & support
 - `snap/`: snapcraft.yaml, desktop entry and icon
+- `packaging/`: Windows build (PyInstaller), Microsoft Store package (MSIX manifest, tiles) and Store
+  listing, screenshots and logos
 - `tests/`: pytest suite
+
+Privacy: see [PRIVACY.md](PRIVACY.md).
 
 ## License
 

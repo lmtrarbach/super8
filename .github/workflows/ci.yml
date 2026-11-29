@@ -16,12 +16,18 @@ concurrency:
 
 jobs:
   test:
-    name: Tests (Python ${{ matrix.python }})
-    runs-on: ubuntu-24.04
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.12"]   # oldest supported, and the one the snap ships (core24)
+        include:
+          - {os: ubuntu-24.04, python: "3.10"}   # oldest supported
+          - {os: ubuntu-24.04, python: "3.12"}   # what the snap ships (core24)
+          - {os: windows-latest, python: "3.12"} # what the Microsoft Store build ships
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,6 +36,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Qt runtime libraries
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
       - run: pip install -e '.[dev]'
       - run: python -m pyflakes super8 tests
@@ -37,15 +44,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: tests/.samples
-          key: samples-${{ hashFiles('tools/make_samples.py') }}
+          key: samples-${{ runner.os }}-${{ hashFiles('tools/make_samples.py') }}
       - run: python -m pytest -q
         env:
           QT_QPA_PLATFORM: offscreen
-      - name: Installed app starts (non-editable install, as in the snap)
+      - name: Installed app starts (non-editable install, as in the snap / store builds)
         run: |
-          python -m venv /tmp/installed
-          /tmp/installed/bin/pip install -q .
-          cd /tmp && /tmp/installed/bin/python "$GITHUB_WORKSPACE/tools/smoke_start.py"
+          python -m venv "$RUNNER_TEMP/installed"
+          if [ "$RUNNER_OS" = "Windows" ]; then PY="$RUNNER_TEMP/installed/Scripts/python.exe"; else PY="$RUNNER_TEMP/installed/bin/python"; fi
+          "$PY" -m pip install -q .
+          cd "$RUNNER_TEMP" && "$PY" "$GITHUB_WORKSPACE/tools/smoke_start.py"
         env:
           QT_QPA_PLATFORM: offscreen
 

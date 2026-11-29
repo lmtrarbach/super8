@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sys
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, pyqtSignal
@@ -23,17 +24,25 @@ URL_RE = re.compile(r"https://\S+")
 
 def config_dir() -> Path:
     """Super8's private credentials folder (never the shared ~/.config/anthropic)."""
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Super8" / "anthropic"
     base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
     return Path(base) / "super8" / "anthropic"
 
 
 def find_ant() -> str | None:
-    """The CLI bundled in our snap, else one on PATH."""
+    """The CLI bundled with Super8 (snap: $SNAP/bin/ant; Windows/packaged builds: next to the .exe),
+    else one on PATH."""
+    candidates = []
     snap = os.environ.get("SNAP")
     if snap:
-        bundled = Path(snap) / "bin" / "ant"
-        if bundled.is_file() and os.access(bundled, os.X_OK):
-            return str(bundled)
+        candidates.append(Path(snap) / "bin" / "ant")
+    if getattr(sys, "frozen", False):  # PyInstaller build (Windows / Microsoft Store)
+        exe_dir = Path(sys.executable).resolve().parent
+        candidates += [exe_dir / "ant.exe", exe_dir / "ant"]
+    for c in candidates:
+        if c.is_file() and os.access(c, os.X_OK):
+            return str(c)
     return shutil.which("ant")
 
 

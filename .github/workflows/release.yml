@@ -1,8 +1,9 @@
 name: Build and release
 
-# Push a tag like v0.1.0 to test, build the snap for amd64 and arm64, publish it to the
-# Snap Store's stable channel and make a GitHub release with both .snap files attached.
-# "Run workflow" on the Actions tab builds the snaps without releasing.
+# Push a tag like v0.1.0 to test, build the snap for amd64 and arm64 (published to the Snap Store's
+# stable channel) and the Windows build, and make a GitHub release with the .snap files and the
+# portable Windows zip. The Microsoft Store .msix is attached to the workflow run, to upload in
+# Partner Center. "Run workflow" on the Actions tab builds everything without releasing.
 on:
   push:
     tags: ["v*"]
@@ -68,9 +69,74 @@ jobs:
           snap: ${{ steps.build.outputs.snap }}
           release: stable
 
+  windows:
+    name: Windows build and Microsoft Store package
+    needs: test
+    runs-on: windows-latest
+    env:
+      ANT_VERSION: "2.14.0"
+      ANT_SHA256: "1222cc17a05fa907b9ba6a97f1321e59a0b1d45afd20f10ca8f8f7ac68657001"  # ant_2.14.0_windows_amd64.zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install . pyinstaller
+      - run: pyinstaller packaging/super8.spec --noconfirm
+      - name: Bundle Anthropic's CLI for "Sign in with Claude" (pinned, checksum-verified)
+        shell: pwsh
+        run: |
+          $zip = "ant_$($env:ANT_VERSION)_windows_amd64.zip"
+          Invoke-WebRequest "https://github.com/anthropics/anthropic-cli/releases/download/v$($env:ANT_VERSION)/$zip" -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:ANT_SHA256) { throw "ant checksum mismatch: $hash" }
+          Expand-Archive $zip -DestinationPath ant
+          Copy-Item ant\ant.exe dist\Super8\
+          New-Item -ItemType Directory -Force dist\Super8\licenses\anthropic-cli | Out-Null
+          Copy-Item ant\LICENSE, ant\LICENSE-MIT dist\Super8\licenses\anthropic-cli\
+          Copy-Item LICENSE dist\Super8\licenses\LICENSE-Super8.txt
+      - name: Starts without crashing (the packaged Super8.exe)
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $p = Start-Process dist\Super8\Super8.exe -PassThru
+          Start-Sleep -Seconds 25
+          if ($p.HasExited) { throw "Super8.exe exited early with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          $version = python -c "import super8; print(super8.__version__)"
+          Compress-Archive -Path dist\Super8 -DestinationPath "dist\Super8-$version-windows-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*-windows-portable.zip
+      - name: Microsoft Store package (MSIX; Microsoft signs it on submission)
+        shell: pwsh
+        run: |
+          $version = python -c "import super8; print(super8.__version__)"
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          New-Item -ItemType Directory msix | Out-Null
+          Copy-Item -Recurse dist\Super8\* msix\
+          Copy-Item -Recurse packaging\msix\Assets msix\Assets
+          (Get-Content packaging\msix\AppxManifest.xml -Raw).Replace('{VERSION}', "$version.0") |
+            Set-Content msix\AppxManifest.xml -Encoding utf8
+          $reserved = Get-ChildItem -Recurse msix | Where-Object { $_.Name -in @('[Content_Types].xml', 'AppxBlockMap.xml', 'AppxSignature.p7x') }
+          if ($reserved) { throw "MSIX-reserved file names in the build: $($reserved.FullName -join ', ')" }
+          & $makeappx.FullName pack /d msix /p "dist\Super8-$version-store.msix" /o
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Upload this one to Partner Center by hand; it isn't installable on its own (Microsoft signs it).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store
+          path: dist/*.msix
+
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [snap]
+    needs: [snap, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -80,7 +146,13 @@ jobs:
           pattern: snap-*
           path: artifacts
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*.snap
+          files: |
+            artifacts/*.snap
+            artifacts/*-windows-portable.zip
           generate_release_notes: true

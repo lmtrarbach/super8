@@ -215,13 +215,28 @@ class _Line:
     width: float
 
 
+# Generic family names used by the templates; style hints make Windows/macOS pick a real match
+# (there is no font literally called "Monospace" or "Sans" there).
+_STYLE_HINTS = {"monospace": QFont.StyleHint.Monospace, "mono": QFont.StyleHint.Monospace,
+                "serif": QFont.StyleHint.Serif, "sans": QFont.StyleHint.SansSerif,
+                "sans-serif": QFont.StyleHint.SansSerif}
+
+
+def _font(family: str) -> QFont:
+    f = QFont(family)
+    hint = _STYLE_HINTS.get(family.strip().lower())
+    if hint is not None:
+        f.setStyleHint(hint)
+    return f
+
+
 def _fonts(clip, k: float, st: AnimState):
     size = max(1, int(round(clip.font_size * clip.scale * k * st.scale)))
-    main = QFont(clip.font_family)
+    main = _font(clip.font_family)
     main.setPixelSize(size)
     main.setBold(clip.bold)
     main.setItalic(clip.italic)
-    sub = QFont(clip.font_family)
+    sub = _font(clip.font_family)
     sub.setPixelSize(max(1, int(size * 0.5)))
     sub.setItalic(clip.italic)
     if st.tracking:
