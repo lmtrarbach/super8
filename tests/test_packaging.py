@@ -16,7 +16,8 @@ def test_wheel_contains_every_package_and_resource(tmp_path):
                     str(ROOT), "-w", str(tmp_path)], check=True, cwd=tmp_path)
     wheel = next(tmp_path.glob("super8-*.whl"))
     names = set(zipfile.ZipFile(wheel).namelist())
-    source_modules = {str(p.relative_to(ROOT)) for p in (ROOT / "super8").rglob("*.py")
+    # wheels always use "/" (as_posix), whatever the OS's path separator is
+    source_modules = {p.relative_to(ROOT).as_posix() for p in (ROOT / "super8").rglob("*.py")
                       if "__pycache__" not in p.parts}
     missing = sorted(source_modules - names)
     assert not missing, f"missing from the wheel: {missing}"
